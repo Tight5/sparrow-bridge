@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src https://tafurkiqwdbpyhglxprs.supabase.co; style-src 'sha256-AC7Oi+GrsOebFyHaO/SUed7238zPXoh6rUJHXvCbAtg='; script-src 'sha256-GdaxLHzF2OGkK8upiQI8N+JvUNEJUGPM/o7mH2YO5Bs='">
+<meta name="referrer" content="no-referrer">
+<title>SparrowBrain Bridge</title>
+<style>
+  /* ---- Palette: OPS-8 slate text, teal accent, carried per founder ruling 9. Red added only for a RED verdict. ---- */
+  :root {
+    --bg: #eef1f4;
+    --surface: #ffffff;
+    --surface-2: #f7f9fb;
+    --text: #1f2933;
+    --muted: #56636e;
+    --border: #d3dae1;
+    --accent: #0f766e;
+    --accent-soft: #d6efec;
+    --flag: #9a5b00;
+    --flag-soft: #fbecd6;
+    --ok: #256d3b;
+    --red: #a01722;
+    --red-soft: #f7dcde;
+    --shadow: 0 1px 3px rgba(20,30,40,.08), 0 1px 2px rgba(20,30,40,.06);
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1418;
+      --surface: #1a222b;
+      --surface-2: #151d24;
+      --text: #e6edf3;
+      --muted: #9aa7b3;
+      --border: #2b3742;
+      --accent: #2dd4bf;
+      --accent-soft: #10312e;
+      --flag: #f2b45a;
+      --flag-soft: #3a2c12;
+      --ok: #6bcf8e;
+      --red: #f2a2a6;
+      --red-soft: #3a1416;
+      --shadow: 0 1px 3px rgba(0,0,0,.4);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+  }
+  a { color: var(--accent); }
+  .visually-hidden {
+    position: absolute !important; width: 1px; height: 1px;
+    padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0);
+    white-space: nowrap; border: 0;
+  }
+
+  /* ---- Header ---- */
+  header.masthead {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .masthead-inner {
+    max-width: 1100px; margin: 0 auto; padding: 14px 18px;
+    display: flex; flex-wrap: wrap; gap: 8px 18px;
+    align-items: center; justify-content: space-between;
+  }
+  .brand h1 { font-size: 1.15rem; margin: 0; }
+  .brand .observed { color: var(--muted); font-size: .82rem; margin-top: 2px; }
+
+  /* ---- Banner + auth card ---- */
+  .status-banner {
+    max-width: 1100px; margin: 12px auto 0; padding: 10px 16px;
+    background: var(--flag-soft); border: 1px solid var(--flag);
+    color: var(--flag); border-radius: 10px; font-size: .9rem; font-weight: 600;
+  }
+  .auth-card {
+    max-width: 640px; margin: 40px auto; padding: 20px 22px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; box-shadow: var(--shadow);
+  }
+  .auth-card h2 { font-size: 1rem; margin: 0 0 8px; }
+  .auth-card p { color: var(--muted); font-size: .88rem; margin: 0 0 12px; }
+  #key-form { display: flex; flex-wrap: wrap; gap: 10px; }
+  .key-input {
+    font: inherit; min-height: 44px; padding: 8px 12px;
+    border: 1px solid var(--border); border-radius: 8px;
+    background: var(--surface-2); color: var(--text); flex: 1 1 220px;
+  }
+  .key-input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .btn {
+    font: inherit; min-height: 44px; padding: 8px 16px; border-radius: 8px;
+    border: 1px solid var(--accent); background: var(--accent); color: var(--surface);
+    cursor: pointer; font-weight: 600;
+  }
+  .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  /* ---- Main ---- */
+  main { max-width: 1100px; margin: 0 auto; padding: 18px; display: block; }
+
+  section.tile {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; box-shadow: var(--shadow);
+    padding: 18px 20px; margin: 0 0 16px;
+  }
+  section.tile > h2 { font-size: 1rem; margin: 0 0 4px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .tile-num {
+    font-size: .72rem; font-weight: 700; color: var(--accent);
+    background: var(--accent-soft); border-radius: 5px; padding: 2px 7px; letter-spacing: .05em;
+  }
+  .tile-q { color: var(--muted); font-size: .85rem; margin: 0 0 12px; }
+  .tile-note {
+    color: var(--muted); font-size: .8rem; font-style: italic; margin: 10px 0 0;
+    border-left: 3px solid var(--border); padding-left: 10px;
+  }
+
+  /* ---- Verdict strip ---- */
+  .verdict { border-left: 6px solid var(--flag); background: var(--flag-soft); }
+  .verdict.level-green { border-left-color: var(--ok); background: var(--accent-soft); }
+  .verdict.level-amber { border-left-color: var(--flag); background: var(--flag-soft); }
+  .verdict.level-red { border-left-color: var(--red); background: var(--red-soft); }
+  .verdict-line { font-size: 1.05rem; font-weight: 700; margin: 4px 0 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .level-badge {
+    font-weight: 800; font-size: .78rem; letter-spacing: .06em;
+    border: 2px solid currentColor; border-radius: 6px; padding: 2px 8px; text-transform: uppercase;
+  }
+  .level-green .level-badge { color: var(--ok); }
+  .level-amber .level-badge { color: var(--flag); }
+  .level-red .level-badge { color: var(--red); }
+  ul.reasons { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+  ul.reasons li {
+    padding: 8px 10px; border-radius: 8px; background: var(--surface-2);
+    border: 1px solid var(--border); font-size: .9rem;
+  }
+
+  /* ---- Tabs ---- */
+  nav.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+  button.tab {
+    font: inherit; min-height: 44px; padding: 8px 16px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    cursor: pointer; font-weight: 600;
+  }
+  button.tab[aria-selected="true"] { background: var(--accent); color: var(--surface); border-color: var(--accent); }
+  button.tab:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  /* ---- Card grid (queues + modules) ---- */
+  .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin: 0 0 20px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: var(--shadow); padding: 16px 18px;
+  }
+  .card.awaiting { border-style: dashed; background: var(--surface-2); box-shadow: none; }
+  .card h3 { font-size: .95rem; margin: 0 0 6px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .card .bignum { font-size: 2rem; font-weight: 700; line-height: 1; margin: 6px 0; }
+  .card .bignum small { font-size: .95rem; font-weight: 600; color: var(--muted); }
+  .card p { margin: 6px 0 0; font-size: .85rem; color: var(--muted); }
+  .card .empty-live { font-style: italic; color: var(--muted); font-size: .85rem; margin-top: 6px; }
+  .pill {
+    display: inline-block; font-size: .68rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .05em; border-radius: 5px; padding: 1px 6px; border: 1px solid var(--border); color: var(--muted);
+  }
+  .pill.live { color: var(--ok); border-color: var(--ok); }
+  .pill.awaiting { color: var(--flag); border-color: var(--flag); }
+  .pill.amber { color: var(--flag); border-color: var(--flag); }
+  .pill.red { color: var(--red); border-color: var(--red); }
+
+  ul.item-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+  ul.item-list li { border-top: 1px solid var(--border); padding-top: 8px; }
+  ul.item-list li:first-child { border-top: none; padding-top: 0; }
+  .item-content { font-size: .88rem; color: var(--text); }
+  .item-meta { font-size: .74rem; color: var(--muted); margin-top: 3px; font-variant-numeric: tabular-nums; }
+
+  details.future { margin: 0 0 20px; }
+  details.future > summary {
+    cursor: pointer; font-weight: 700; font-size: .82rem; text-transform: uppercase;
+    letter-spacing: .04em; color: var(--muted); padding: 6px 0;
+  }
+  details.future[open] > summary { margin-bottom: 12px; }
+
+  /* ---- Tables (health tab) ---- */
+  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { border-collapse: collapse; width: 100%; min-width: 320px; font-size: .9rem; }
+  caption { text-align: left; color: var(--muted); font-size: .8rem; padding: 0 0 8px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  thead th { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border-bottom: 2px solid var(--border); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tbody tr:last-child td { border-bottom: none; }
+  .empty-row td { color: var(--muted); font-style: italic; }
+  .bignum-tile { font-size: 2.4rem; font-weight: 700; line-height: 1; margin: 4px 0; }
+  .bignum-tile small { font-size: 1rem; font-weight: 600; color: var(--muted); }
+
+  .badge-unattr {
+    display: inline-block; font-weight: 800; font-size: .72rem; letter-spacing: .06em;
+    color: var(--flag); background: transparent; border: 2px solid var(--flag);
+    border-radius: 5px; padding: 1px 6px; text-decoration: underline; text-underline-offset: 2px;
+  }
+  .kv-grid { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; font-size: .9rem; }
+  .kv-grid dt { color: var(--muted); }
+  .kv-grid dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+
+  /* ---- Brief + build sheet ---- */
+  .brief-note { color: var(--muted); font-size: .82rem; font-style: italic; margin: 0 0 14px; }
+  .brief-section { margin: 0 0 18px; }
+  .brief-section h3 { font-size: .95rem; margin: 0 0 6px; }
+  .brief-section ul { margin: 0; padding-left: 18px; }
+  .brief-section li { font-size: .9rem; margin: 3px 0; }
+  .brief-section p { font-size: .9rem; margin: 4px 0; }
+  pre.buildsheet {
+    font-family: var(--mono); font-size: .82rem; line-height: 1.5;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; overflow-x: auto; white-space: pre-wrap; word-break: break-word;
+  }
+  .panel-status { color: var(--muted); font-size: .9rem; margin: 8px 0; }
+  .panel-status.error { color: var(--red); font-weight: 600; }
+
+  footer.meta {
+    max-width: 1100px; margin: 0 auto 40px; padding: 0 18px;
+    color: var(--muted); font-size: .78rem;
+  }
+  footer.meta .meta-band {
+    background: var(--surface-2); border: 1px dashed var(--border); border-radius: 12px;
+    padding: 12px 18px; display: grid; gap: 4px;
+  }
+
+  @media (max-width: 640px) {
+    .card-grid { grid-template-columns: 1fr; }
+    .masthead-inner { padding: 12px 14px; }
+    main { padding: 14px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="masthead-inner">
+    <div class="brand">
+      <h1>SparrowBrain Bridge</h1>
+      <p class="observed">The founder's workbench. Loaded <time id="observed-time" datetime="">not yet loaded</time>.</p>
+    </div>
+  </div>
+</header>
+
+<div id="status-banner" class="status-banner" role="status" hidden></div>
+
+<section id="auth-section" class="auth-card" aria-labelledby="auth-h" hidden>
+  <h2 id="auth-h">Enter Bridge key</h2>
+  <p>This is your private workbench. Enter the Bridge key to load it. The key is stored on this device and
+     sent as a request header, never in the URL. A leaked key can read, never write.</p>
+  <form id="key-form">
+    <label class="visually-hidden" for="key-input">Bridge key</label>
+    <input id="key-input" class="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Bridge key">
+    <button type="submit" class="btn">Load workbench</button>
+  </form>
+</section>
+
+<main id="workbench" hidden>
+
+  <!-- VERDICT STRIP (always first) -->
+  <section class="tile verdict" id="verdict" aria-labelledby="h-verdict">
+    <h2 id="h-verdict"><span class="tile-num">Verdict</span> Where the brain stands</h2>
+    <p class="verdict-line" id="verdict-line"><span class="level-badge" id="verdict-badge">Reading</span></p>
+    <ul class="reasons" id="verdict-reasons"></ul>
+    <p class="tile-note" id="verdict-baseline" hidden></p>
+  </section>
+
+  <!-- TABS -->
+  <nav class="tabs" role="tablist" aria-label="Workbench views">
+    <button type="button" class="tab" id="tab-front" role="tab" aria-controls="panel-front" aria-selected="true">Front</button>
+    <button type="button" class="tab" id="tab-health" role="tab" aria-controls="panel-health" aria-selected="false">Health</button>
+    <button type="button" class="tab" id="tab-brief" role="tab" aria-controls="panel-brief" aria-selected="false">Brief</button>
+    <button type="button" class="tab" id="tab-buildsheet" role="tab" aria-controls="panel-buildsheet" aria-selected="false">Build sheet</button>
+  </nav>
+
+  <!-- FRONT PANEL: what needs me + modules -->
+  <section id="panel-front" role="tabpanel" aria-labelledby="tab-front">
+    <div class="card-grid" id="queues"></div>
+    <div class="card-grid" id="modules"></div>
+    <details class="future" id="future-modules" hidden>
+      <summary id="future-summary">Future modules</summary>
+      <div class="card-grid" id="future-modules-grid"></div>
+    </details>
+  </section>
+
+  <!-- HEALTH PANEL: six tiles -->
+  <section id="panel-health" role="tabpanel" aria-labelledby="tab-health" hidden></section>
+
+  <!-- BRIEF PANEL -->
+  <section id="panel-brief" role="tabpanel" aria-labelledby="tab-brief" hidden>
+    <p class="panel-status" id="brief-status">Open this tab to compose the morning brief.</p>
+    <div id="brief-body"></div>
+  </section>
+
+  <!-- BUILD SHEET PANEL -->
+  <section id="panel-buildsheet" role="tabpanel" aria-labelledby="tab-buildsheet" hidden>
+    <p class="panel-status" id="buildsheet-status">Open this tab to load the build sheet.</p>
+    <div id="buildsheet-body"></div>
+  </section>
+
+</main>
+
+<footer class="meta" id="meta-footer" hidden>
+  <div class="meta-band" id="meta-band"></div>
+</footer>
+
+<script>
+  (function () {
+    'use strict';
+
+    // The one data base URL constant. The Bridge function is a Storage-hosted shell fetching its keyed
+    // sibling function on the Supabase functions domain (D10). The CSP connect-src pins this same origin.
+    var DATA_BASE = 'https://tafurkiqwdbpyhglxprs.supabase.co/functions/v1/bridge';
+
+    var KEY_STORE = 'sparrowbrain.bridge.key';
+
+    var workbench = document.getElementById('workbench');
+    var authSection = document.getElementById('auth-section');
+    var banner = document.getElementById('status-banner');
+    var keyForm = document.getElementById('key-form');
+    var keyInput = document.getElementById('key-input');
+    var metaFooter = document.getElementById('meta-footer');
+
+    var briefLoaded = false, buildsheetLoaded = false;
+
+    /* ---- Key + view helpers ---- */
+    function getKey() { try { return localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; } }
+    function setKey(v) { try { localStorage.setItem(KEY_STORE, v); } catch (e) {} }
+    function clearKey() { try { localStorage.removeItem(KEY_STORE); } catch (e) {} }
+
+    function showBanner(msg) { banner.textContent = msg; banner.hidden = false; }
+    function hideBanner() { banner.hidden = true; }
+    function showAuth(msg) {
+      authSection.hidden = false; workbench.hidden = true; metaFooter.hidden = true;
+      if (msg) showBanner(msg); else hideBanner();
+    }
+    function hideAuth() { authSection.hidden = true; }
+
+    // A rejected key (401) on any route clears the stored key and returns to the key card.
+    function handle401() {
+      clearKey();
+      showAuth('Key rejected. Enter the Bridge key again.');
+    }
+
+    /* ---- Fetch wrapper: keyed, no cookies, no cache ---- */
+    function fetchJson(path) {
+      var key = getKey();
+      return fetch(DATA_BASE + path, {
+        headers: { 'x-bridge-key': key },
+        cache: 'no-store',
+        credentials: 'omit'
+      }).then(function (r) {
+        if (r.status === 401) { var e = new Error('unauthorized'); e.code = 401; throw e; }
+        if (!r.ok) { var e2 = new Error('http'); e2.code = r.status; throw e2; }
+        return r.json();
+      });
+    }
+
+    /* ---- Formatting helpers ---- */
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    function absUTC(iso) {
+      if (!iso) return '';
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return String(iso);
+      return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) +
+        ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ' UTC';
+    }
+    function relTime(iso) {
+      var then = new Date(iso).getTime();
+      if (isNaN(then)) return '';
+      var s = Math.max(0, Math.floor((Date.now() - then) / 1000));
+      if (s < 60) return s + ' s ago';
+      var m = Math.floor(s / 60); if (m < 60) return m + ' min ago';
+      var h = Math.floor(m / 60); if (h < 24) return h + ' h ago';
+      var d = Math.floor(h / 24); return d + ' d ago';
+    }
+    function timeText(iso) {
+      if (!iso) return '';
+      var a = absUTC(iso), r = relTime(iso);
+      return r ? (r + ' (' + a + ')') : a;
+    }
+    function fmt(n) { if (n === null || n === undefined || n === '') return ''; return Number(n).toLocaleString('en-US'); }
+
+    /* ---- DOM builders (textContent and createElement only, never raw HTML injection) ---- */
+    function el(tag, cls, text) {
+      var n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text !== null && text !== undefined) n.textContent = text;
+      return n;
+    }
+    function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+    function cell(text, cls) {
+      var td = document.createElement('td');
+      if (cls) td.className = cls;
+      if (text !== null && text !== undefined) td.textContent = text;
+      return td;
+    }
+    function timeCell(iso) {
+      var td = document.createElement('td');
+      if (!iso) { td.textContent = ''; return td; }
+      var t = document.createElement('time');
+      t.setAttribute('datetime', String(iso));
+      t.textContent = timeText(iso);
+      td.appendChild(t);
+      return td;
+    }
+    function authorityCell(name) {
+      var td = document.createElement('td');
+      if (name === 'UNATTRIBUTED') {
+        var b = el('span', 'badge-unattr', 'UNATTRIBUTED');
+        td.appendChild(b);
+      } else {
+        td.textContent = (name === null || name === undefined) ? '' : name;
+      }
+      return td;
+    }
+    function emptyRow(body, span, text) {
+      var tr = el('tr', 'empty-row');
+      var td = el('td', null, text);
+      td.setAttribute('colspan', String(span));
+      tr.appendChild(td);
+      body.appendChild(tr);
+    }
+    // Build a titled tile with a scrollable table. headers = array of {label, cls}. Returns {tile, tbody}.
+    function tableTile(num, title, question, caption, headers) {
+      var tile = el('section', 'tile');
+      var h2 = el('h2');
+      h2.appendChild(el('span', 'tile-num', num));
+      h2.appendChild(document.createTextNode(' ' + title));
+      tile.appendChild(h2);
+      if (question) tile.appendChild(el('p', 'tile-q', question));
+      var scroll = el('div', 'table-scroll');
+      var table = document.createElement('table');
+      if (caption) table.appendChild(el('caption', null, caption));
+      var thead = document.createElement('thead');
+      var trh = document.createElement('tr');
+      headers.forEach(function (hd) {
+        var th = el('th', hd.cls || null, hd.label);
+        th.setAttribute('scope', 'col');
+        trh.appendChild(th);
+      });
+      thead.appendChild(trh);
+      table.appendChild(thead);
+      var tbody = document.createElement('tbody');
+      table.appendChild(tbody);
+      scroll.appendChild(table);
+      tile.appendChild(scroll);
+      return { tile: tile, tbody: tbody };
+    }
+
+    /* ================= VERDICT ================= */
+    function renderVerdict(v) {
+      v = v || {};
+      var section = document.getElementById('verdict');
+      var badge = document.getElementById('verdict-badge');
+      var line = document.getElementById('verdict-line');
+      var reasons = document.getElementById('verdict-reasons');
+      var baseline = document.getElementById('verdict-baseline');
+
+      var level = String(v.level || 'UNKNOWN').toUpperCase();
+      section.className = 'tile verdict level-' + level.toLowerCase();
+      badge.textContent = level;
+
+      // rebuild the line, keeping the badge node
+      clear(line);
+      line.appendChild(badge);
+      var reasonList = Array.isArray(v.reasons) ? v.reasons : [];
+      var summary = level === 'GREEN'
+        ? 'No flags on the health checks.'
+        : (reasonList.length + (reasonList.length === 1 ? ' reason' : ' reasons') + ' to look at.');
+      line.appendChild(document.createTextNode(summary));
+
+      clear(reasons);
+      if (reasonList.length) {
+        reasonList.forEach(function (r) { reasons.appendChild(el('li', null, String(r))); });
+      } else {
+        reasons.appendChild(el('li', null, 'Nothing flagged on the checks.'));
+      }
+
+      if (v.baseline_note) { baseline.textContent = String(v.baseline_note); baseline.hidden = false; }
+      else { baseline.textContent = ''; baseline.hidden = true; }
+    }
+
+    /* ================= QUEUE CARDS (Front) ================= */
+    function inboxCard(q) {
+      q = q || {};
+      var card = el('div', 'card');
+      var h = el('h3');
+      h.appendChild(document.createTextNode('Inbox waiting'));
+      h.appendChild(el('span', 'pill live', 'Live'));
+      card.appendChild(h);
+
+      var count = Number(q.count) || 0;
+      var big = el('p', 'bignum');
+      big.appendChild(document.createTextNode(fmt(count) + ' '));
+      big.appendChild(el('small', null, count === 1 ? 'note waiting' : 'notes waiting'));
+      card.appendChild(big);
+
+      var items = Array.isArray(q.items) ? q.items : [];
+      if (!count && !items.length) {
+        card.appendChild(el('p', 'empty-live', 'No notes waiting in the capture inbox right now.'));
+        return card;
+      }
+      var ul = el('ul', 'item-list');
+      items.forEach(function (it) {
+        var li = document.createElement('li');
+        li.appendChild(el('div', 'item-content', it && it.content != null ? String(it.content) : ''));
+        var parts = [];
+        if (it && it.parked_at) parts.push('parked ' + timeText(it.parked_at));
+        if (it && it.source_surface) parts.push('via ' + String(it.source_surface));
+        li.appendChild(el('div', 'item-meta', parts.join('  |  ')));
+        ul.appendChild(li);
+      });
+      card.appendChild(ul);
+      return card;
+    }
+
+    function flagsCard(flags, count) {
+      var card = el('div', 'card');
+      var h = el('h3');
+      h.appendChild(document.createTextNode('Flags'));
+      h.appendChild(el('span', 'pill live', 'Live'));
+      card.appendChild(h);
+
+      var list = Array.isArray(flags) ? flags : [];
+      var n = (count === null || count === undefined) ? list.length : Number(count);
+      var big = el('p', 'bignum');
+      big.appendChild(document.createTextNode(fmt(n) + ' '));
+      big.appendChild(el('small', null, n === 1 ? 'flag raised' : 'flags raised'));
+      card.appendChild(big);
+
+      if (!list.length) {
+        card.appendChild(el('p', 'empty-live', 'No flags raised right now.'));
+        return card;
+      }
+      var ul = el('ul', 'item-list');
+      list.forEach(function (f) {
+        var li = document.createElement('li');
+        var top = el('div', 'item-content');
+        var sev = String((f && f.severity) || '').toLowerCase();
+        var pillCls = sev === 'red' ? 'pill red' : 'pill amber';
+        top.appendChild(el('span', pillCls, (f && f.code) ? String(f.code) : 'flag'));
+        li.appendChild(top);
+        if (f && f.detail) li.appendChild(el('div', 'item-meta', String(f.detail)));
+        ul.appendChild(li);
+      });
+      card.appendChild(ul);
+      return card;
+    }
+
+    // Drafts and decisions have no substrate yet: an honest named awaiting-module state (D4), visually
+    // distinct from a live zero by the dashed card and the "Lands at RX" pill.
+    function awaitingCard(title, lands, blurb) {
+      var card = el('div', 'card awaiting');
+      var h = el('h3');
+      h.appendChild(document.createTextNode(title));
+      h.appendChild(el('span', 'pill awaiting', 'Awaiting module'));
+      card.appendChild(h);
+      card.appendChild(el('p', null, blurb));
+      var p = el('p');
+      p.appendChild(el('span', 'pill', 'Lands at ' + lands));
+      card.appendChild(p);
+      return card;
+    }
+
+    function renderQueues(bundle) {
+      var q = bundle.queues || {};
+      var host = document.getElementById('queues');
+      clear(host);
+      host.appendChild(inboxCard(q.inbox_waiting));
+      host.appendChild(flagsCard(bundle.flags, q.flags_count));
+      var drafts = q.drafts_awaiting_review || {};
+      var decisions = q.decisions_pending || {};
+      host.appendChild(awaitingCard('Drafts awaiting review',
+        (drafts.lands || 'R3'),
+        'Draft review turns on when the drafts pipeline lands. Not a live zero, no drafts surface exists yet.'));
+      host.appendChild(awaitingCard('Decisions pending',
+        (decisions.lands || 'R2'),
+        'The pending-decision queue turns on when the actions layer lands. Not a live zero, no queue exists yet.'));
+    }
+
+    /* ================= MODULE CARDS (Front) ================= */
+    function isFuture(m) {
+      if (m && m.future === true) return true;
+      var s = String((m && m.state) || '').toLowerCase();
+      return /future|planned|inactive|upcoming|later|not built|deferred|pending/.test(s);
+    }
+    function moduleCard(m) {
+      var card = el('div', 'card' + (isFuture(m) ? ' awaiting' : ''));
+      var h = el('h3');
+      h.appendChild(document.createTextNode((m && m.name) ? String(m.name) : String((m && m.id) || 'Module')));
+      if (m && m.id) h.appendChild(el('span', 'pill', String(m.id)));
+      card.appendChild(h);
+      if (m && m.state) card.appendChild(el('p', null, 'State: ' + String(m.state)));
+      if (m && m.queue_count !== null && m.queue_count !== undefined) {
+        card.appendChild(el('p', null, 'Queue: ' + fmt(m.queue_count)));
+      }
+      if (m && m.phase) card.appendChild(el('p', null, 'Phase: ' + String(m.phase)));
+      return card;
+    }
+    function renderModules(bundle) {
+      var mods = Array.isArray(bundle.modules) ? bundle.modules : [];
+      var active = document.getElementById('modules');
+      var futureWrap = document.getElementById('future-modules');
+      var futureGrid = document.getElementById('future-modules-grid');
+      clear(active); clear(futureGrid);
+      var futureCount = 0;
+      mods.forEach(function (m) {
+        if (isFuture(m)) { futureGrid.appendChild(moduleCard(m)); futureCount++; }
+        else { active.appendChild(moduleCard(m)); }
+      });
+      if (!active.firstChild) {
+        active.appendChild(el('div', 'card', 'No active modules reported.'));
+      }
+      futureWrap.hidden = (futureCount === 0);
+      document.getElementById('future-summary').textContent =
+        'Future modules (' + futureCount + ')';
+    }
+
+    /* ================= HEALTH PANEL (six tiles) ================= */
+    function renderHealth(bundle) {
+      var h = bundle.health || {};
+      var panel = document.getElementById('panel-health');
+      clear(panel);
+
+      // Tile 1: status summary
+      var s = h.status || {};
+      var statusTile = el('section', 'tile');
+      var sh = el('h2');
+      sh.appendChild(el('span', 'tile-num', 'Status'));
+      sh.appendChild(document.createTextNode(' Brain summary'));
+      statusTile.appendChild(sh);
+      statusTile.appendChild(el('p', 'tile-q', 'Counts and last-activity timestamps, never content.'));
+      var dl = el('dl', 'kv-grid');
+      function kv(label, value) { dl.appendChild(el('dt', null, label)); dl.appendChild(el('dd', null, value)); }
+      kv('Thoughts', fmt(s.thoughts_total));
+      kv('Degraded', fmt(s.degraded_total));
+      kv('Claims (active)', fmt(s.claims_total) + ' (' + fmt(s.claims_active) + ')');
+      kv('Wiki pages', fmt(s.wiki_pages_total));
+      kv('Claim evidence', fmt(s.claim_evidence_total));
+      kv('Supersession links', fmt(s.supersession_links_total));
+      kv('Entities', fmt(s.entities_total));
+      kv('Audit rows', fmt(s.audit_rows_total));
+      kv('Freshness pending', fmt(s.freshness_reviews_pending));
+      kv('Last capture', absUTC(s.last_capture_at) || 'none');
+      kv('Last audit', absUTC(s.last_audit_at) || 'none');
+      kv('Observed', absUTC(s.observed_at) || 'unknown');
+      statusTile.appendChild(dl);
+      panel.appendChild(statusTile);
+
+      // Tile 2: lane ledger
+      var laneT = tableTile('Lanes', 'Lane ledger', 'How much does each lane hold, per governed table?',
+        'Counts only. The personal lane shows as a locked count, content never reaches this surface.',
+        [{ label: 'Lane' }, { label: 'Table' }, { label: 'Count', cls: 'num' }]);
+      var lanes = Array.isArray(h.lane) ? h.lane : [];
+      if (!lanes.length) { emptyRow(laneT.tbody, 3, 'No lane-bearing rows recorded.'); }
+      else {
+        lanes.forEach(function (r) {
+          var tr = document.createElement('tr');
+          var laneName = (r.lane === null || r.lane === undefined) ? 'unassigned' : String(r.lane);
+          if (laneName === 'personal') { tr.appendChild(cell('personal (locked)')); }
+          else { tr.appendChild(cell(laneName)); }
+          tr.appendChild(cell(r.table_name));
+          tr.appendChild(cell(fmt(r.row_count), 'num'));
+          laneT.tbody.appendChild(tr);
+        });
+      }
+      panel.appendChild(laneT.tile);
+
+      // Tile 3: recent activity
+      var recentT = tableTile('Recent', 'Recent activity', 'What changed lately, and who authorized it?',
+        'The most recent gated writes, newest first, metadata only. What was written is never shown.',
+        [{ label: 'When (UTC)' }, { label: 'Authority' }, { label: 'Table' }, { label: 'Operation' }]);
+      var recent = Array.isArray(h.recent) ? h.recent : [];
+      if (!recent.length) { emptyRow(recentT.tbody, 4, 'No recent activity recorded.'); }
+      else {
+        recent.forEach(function (r) {
+          var tr = document.createElement('tr');
+          tr.appendChild(timeCell(r.occurred_at));
+          tr.appendChild(authorityCell(r.authorized_by));
+          tr.appendChild(cell(r.table_name));
+          tr.appendChild(cell(r.operation));
+          recentT.tbody.appendChild(tr);
+        });
+      }
+      panel.appendChild(recentT.tile);
+
+      // Tile 4: degraded backlog
+      var degTile = el('section', 'tile');
+      var dh = el('h2');
+      dh.appendChild(el('span', 'tile-num', 'Degraded'));
+      dh.appendChild(document.createTextNode(' Degraded backlog'));
+      degTile.appendChild(dh);
+      degTile.appendChild(el('p', 'tile-q', 'Which captures saved but cannot be searched?'));
+      var degRows = Array.isArray(h.degraded) ? h.degraded : [];
+      var degTotal = (s.degraded_total !== null && s.degraded_total !== undefined) ? s.degraded_total : degRows.length;
+      var degBig = el('p', 'bignum-tile');
+      degBig.appendChild(document.createTextNode(fmt(degTotal) + ' '));
+      degBig.appendChild(el('small', null, 'degraded total'));
+      degTile.appendChild(degBig);
+      var degScroll = el('div', 'table-scroll');
+      var degTable = document.createElement('table');
+      degTable.appendChild(el('caption', null, 'Grouped by system reason code, never capture content.'));
+      var degThead = document.createElement('thead');
+      var degTr = document.createElement('tr');
+      var degTh1 = el('th', null, 'Reason code'); degTh1.setAttribute('scope', 'col');
+      var degTh2 = el('th', 'num', 'Count'); degTh2.setAttribute('scope', 'col');
+      degTr.appendChild(degTh1); degTr.appendChild(degTh2); degThead.appendChild(degTr);
+      degTable.appendChild(degThead);
+      var degBody = document.createElement('tbody');
+      var byReason = {};
+      degRows.forEach(function (r) {
+        var k = (r && r.degraded_reason) ? String(r.degraded_reason) : 'unspecified';
+        byReason[k] = (byReason[k] || 0) + 1;
+      });
+      var keys = Object.keys(byReason).sort(function (a, c) { return byReason[c] - byReason[a]; });
+      if (!keys.length) { emptyRow(degBody, 2, 'No degraded rows. Every capture is searchable.'); }
+      else {
+        keys.forEach(function (k) {
+          var tr = document.createElement('tr');
+          tr.appendChild(cell(k));
+          tr.appendChild(cell(fmt(byReason[k]), 'num'));
+          degBody.appendChild(tr);
+        });
+      }
+      degTable.appendChild(degBody);
+      degScroll.appendChild(degTable);
+      degTile.appendChild(degScroll);
+      panel.appendChild(degTile);
+
+      // Tile 5: attestation week
+      var attT = tableTile('Attest', 'Attestation week', 'Who authorized writes in the last seven days?',
+        'Trailing 7 days by authority, table, and operation. UNATTRIBUTED here is a red flag.',
+        [{ label: 'Authority' }, { label: 'Table' }, { label: 'Operation' }, { label: 'Count', cls: 'num' }]);
+      var attest = (Array.isArray(h.attest) ? h.attest : []).slice().sort(function (a, c) {
+        return (Number(c.write_count) || 0) - (Number(a.write_count) || 0);
+      });
+      if (!attest.length) { emptyRow(attT.tbody, 4, 'No writes recorded in the trailing 7 days.'); }
+      else {
+        attest.forEach(function (r) {
+          var tr = document.createElement('tr');
+          tr.appendChild(authorityCell(r.authorized_by));
+          tr.appendChild(cell(r.table_name));
+          tr.appendChild(cell(r.operation));
+          tr.appendChild(cell(fmt(r.write_count), 'num'));
+          attT.tbody.appendChild(tr);
+        });
+      }
+      panel.appendChild(attT.tile);
+
+      // Tile 6: delta
+      var deltaRows = Array.isArray(h.delta) ? h.delta : [];
+      var windowNote = 'The delta column is honestly absent until two snapshots exist.';
+      var withPrev = deltaRows.filter(function (d) { return d.previous_value !== null && d.previous_value !== undefined; });
+      if (withPrev.length) {
+        var d0 = withPrev[0];
+        windowNote = 'Change since the previous snapshot' +
+          (d0.previous_snapshot_at && d0.current_snapshot_at
+            ? ' (' + absUTC(d0.previous_snapshot_at) + ' to ' + absUTC(d0.current_snapshot_at) + ')' : '') + '.';
+      }
+      var deltaT = tableTile('Delta', 'Snapshot delta', 'How did the counts move since the last snapshot?',
+        windowNote,
+        [{ label: 'Metric' }, { label: 'Current', cls: 'num' }, { label: 'Previous', cls: 'num' }, { label: 'Delta', cls: 'num' }]);
+      if (!deltaRows.length) { emptyRow(deltaT.tbody, 4, 'No snapshot recorded yet. Take a snapshot to start the time axis.'); }
+      else {
+        deltaRows.forEach(function (d) {
+          var tr = document.createElement('tr');
+          tr.appendChild(cell(d.metric));
+          tr.appendChild(cell(fmt(d.current_value), 'num'));
+          var hasPrev = (d.previous_value !== null && d.previous_value !== undefined);
+          tr.appendChild(cell(hasPrev ? fmt(d.previous_value) : 'n/a', 'num'));
+          if (!hasPrev) { tr.appendChild(cell('no prior row', 'num')); }
+          else {
+            var dv = Number(d.delta);
+            tr.appendChild(cell((dv > 0 ? '+' : '') + dv, 'num'));
+          }
+          deltaT.tbody.appendChild(tr);
+        });
+      }
+      panel.appendChild(deltaT.tile);
+    }
+
+    /* ================= META FOOTER ================= */
+    function renderMeta(bundle) {
+      var m = bundle.meta || {};
+      var band = document.getElementById('meta-band');
+      clear(band);
+      if (m.generated_at) band.appendChild(el('div', null, 'Data generated ' + timeText(m.generated_at)));
+      if (m.latest_snapshot_at) band.appendChild(el('div', null, 'Latest snapshot ' + absUTC(m.latest_snapshot_at)));
+      if (m.backup_line) band.appendChild(el('div', null, String(m.backup_line)));
+      if (m.bundle_commit || m.bundled_at) {
+        band.appendChild(el('div', null, 'Docs bundle ' + (m.bundle_commit ? String(m.bundle_commit) : '') +
+          (m.bundled_at ? ' bundled ' + absUTC(m.bundled_at) : '')));
+      }
+      metaFooter.hidden = false;
+
+      var obs = document.getElementById('observed-time');
+      if (m.generated_at) { obs.setAttribute('datetime', String(m.generated_at)); obs.textContent = absUTC(m.generated_at); }
+    }
+
+    /* ================= RENDER + LOAD ================= */
+    function render(bundle) {
+      hideBanner();
+      hideAuth();
+      workbench.hidden = false;
+      renderVerdict(bundle.verdict);
+      renderQueues(bundle);
+      renderModules(bundle);
+      renderHealth(bundle);
+      renderMeta(bundle);
+    }
+
+    function load() {
+      var key = getKey();
+      if (!key) { showAuth(''); return; }
+      showBanner('Loading the workbench.');
+      fetchJson('/data')
+        .then(function (bundle) { render(bundle); })
+        .catch(function (e) {
+          if (e && e.code === 401) { handle401(); }
+          else { showBanner('Could not load the workbench' + (e && e.code ? ' (HTTP ' + e.code + ')' : '') + '. Try again shortly.'); }
+        });
+    }
+
+    /* ---- Brief tab (lazy) ---- */
+    function renderBrief(data) {
+      var body = document.getElementById('brief-body');
+      var status = document.getElementById('brief-status');
+      clear(body);
+      status.className = 'panel-status';
+
+      var note = data.window_note || (data.latest_snapshot_at
+        ? ('Latest snapshot ' + absUTC(data.latest_snapshot_at) + '.')
+        : 'No snapshot recorded for today, composed against the latest available window.');
+      status.textContent = 'Composed ' + (data.generated_at ? timeText(data.generated_at) : 'just now') + '.';
+      body.appendChild(el('p', 'brief-note', String(note)));
+
+      var sections = data.sections || data.blocks || [];
+      if (!Array.isArray(sections) || !sections.length) {
+        body.appendChild(el('p', 'panel-status', 'The brief returned no sections to render.'));
+        return;
+      }
+      sections.forEach(function (sec) {
+        var wrap = el('div', 'brief-section');
+        var title = sec.title || sec.heading || sec.name || '';
+        if (title) wrap.appendChild(el('h3', null, String(title)));
+        var lines = sec.lines || sec.items;
+        if (Array.isArray(lines) && lines.length) {
+          var ul = document.createElement('ul');
+          lines.forEach(function (ln) { ul.appendChild(el('li', null, String(ln))); });
+          wrap.appendChild(ul);
+        } else {
+          var textBody = sec.body || sec.text;
+          if (textBody !== null && textBody !== undefined) wrap.appendChild(el('p', null, String(textBody)));
+        }
+        body.appendChild(wrap);
+      });
+    }
+    function loadBrief() {
+      if (briefLoaded) return;
+      var status = document.getElementById('brief-status');
+      status.className = 'panel-status';
+      status.textContent = 'Composing the brief.';
+      fetchJson('/brief')
+        .then(function (data) { briefLoaded = true; renderBrief(data); })
+        .catch(function (e) {
+          if (e && e.code === 401) { handle401(); return; }
+          status.className = 'panel-status error';
+          status.textContent = 'Could not load the brief' + (e && e.code ? ' (HTTP ' + e.code + ')' : '') + '. Try again shortly.';
+        });
+    }
+
+    /* ---- Build sheet tab (lazy): plain preformatted text, no markdown library ---- */
+    function renderBuildsheet(data) {
+      var body = document.getElementById('buildsheet-body');
+      var status = document.getElementById('buildsheet-status');
+      clear(body);
+      status.className = 'panel-status';
+
+      var commit = data.bundle_commit || (data.meta && data.meta.bundle_commit) || '';
+      var bundledAt = data.bundled_at || (data.meta && data.meta.bundled_at) || '';
+      status.textContent = 'BUILD-SHEET.md' + (commit ? ' at commit ' + String(commit) : '') +
+        (bundledAt ? ', bundled ' + absUTC(bundledAt) : '') + '.';
+
+      var content = data.markdown || data.content || data.build_sheet || data.body || '';
+      var pre = el('pre', 'buildsheet', String(content));
+      body.appendChild(pre);
+    }
+    function loadBuildsheet() {
+      if (buildsheetLoaded) return;
+      var status = document.getElementById('buildsheet-status');
+      status.className = 'panel-status';
+      status.textContent = 'Loading the build sheet.';
+      fetchJson('/build-sheet')
+        .then(function (data) { buildsheetLoaded = true; renderBuildsheet(data); })
+        .catch(function (e) {
+          if (e && e.code === 401) { handle401(); return; }
+          status.className = 'panel-status error';
+          status.textContent = 'Could not load the build sheet' + (e && e.code ? ' (HTTP ' + e.code + ')' : '') + '. Try again shortly.';
+        });
+    }
+
+    /* ---- Tabs ---- */
+    var tabs = [
+      { btn: document.getElementById('tab-front'), panel: document.getElementById('panel-front'), on: null },
+      { btn: document.getElementById('tab-health'), panel: document.getElementById('panel-health'), on: null },
+      { btn: document.getElementById('tab-brief'), panel: document.getElementById('panel-brief'), on: loadBrief },
+      { btn: document.getElementById('tab-buildsheet'), panel: document.getElementById('panel-buildsheet'), on: loadBuildsheet }
+    ];
+    function selectTab(idx) {
+      tabs.forEach(function (t, i) {
+        var sel = (i === idx);
+        t.btn.setAttribute('aria-selected', sel ? 'true' : 'false');
+        t.panel.hidden = !sel;
+      });
+      if (tabs[idx].on) tabs[idx].on();
+    }
+    tabs.forEach(function (t, i) {
+      t.btn.addEventListener('click', function () { selectTab(i); });
+    });
+
+    /* ---- Key form ---- */
+    keyForm.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var v = keyInput.value.trim();
+      if (!v) return;
+      setKey(v);
+      keyInput.value = '';
+      hideBanner();
+      load();
+    });
+
+    load();
+  })();
+</script>
+
+</body>
+</html>
