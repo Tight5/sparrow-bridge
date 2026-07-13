@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src https://tafurkiqwdbpyhglxprs.supabase.co; style-src 'sha256-AC7Oi+GrsOebFyHaO/SUed7238zPXoh6rUJHXvCbAtg='; script-src 'sha256-GdaxLHzF2OGkK8upiQI8N+JvUNEJUGPM/o7mH2YO5Bs='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src https://tafurkiqwdbpyhglxprs.supabase.co; style-src 'sha256-wzzbUWJg6qLi08Sf03vDbhrkGjhsdwb+xFkbRqqRabQ='; script-src 'sha256-9RmIRhh6UoTk3PKTO9sDE77jZM3ANENTSEw4rinMPvc='">
 <meta name="referrer" content="no-referrer">
 <title>SparrowBrain Bridge</title>
 <style>
@@ -178,6 +178,47 @@
   .item-content { font-size: .88rem; color: var(--text); }
   .item-meta { font-size: .74rem; color: var(--muted); margin-top: 3px; font-variant-numeric: tabular-nums; }
 
+  /* ---- Inbox action controls (shell v2: Check / Promote / Reject) ---- */
+  .card-note {
+    color: var(--muted); font-size: .8rem; font-style: italic; margin: 8px 0 4px;
+    border-left: 3px solid var(--border); padding-left: 10px;
+  }
+  li.decided { opacity: .7; }
+  .item-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .btn-sm {
+    font: inherit; min-height: 40px; padding: 7px 14px; border-radius: 8px;
+    cursor: pointer; font-weight: 600; font-size: .82rem;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  }
+  .btn-sm:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .btn-sm:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-check { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .btn-promote { border-color: var(--accent); background: var(--accent); color: var(--surface); }
+  .btn-reject { border-color: var(--red); color: var(--red); background: transparent; }
+  .btn-cancel { border-color: var(--border); color: var(--muted); background: var(--surface); }
+  .neardups {
+    margin-top: 10px; padding: 8px 10px; border: 1px solid var(--border);
+    border-radius: 8px; background: var(--surface-2);
+  }
+  .neardups-head { font-size: .82rem; font-weight: 600; color: var(--text); }
+  ul.neardup-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+  ul.neardup-list li { display: flex; gap: 8px; align-items: baseline; border-top: none; padding-top: 0; }
+  .neardup-sim {
+    flex: 0 0 auto; font-size: .72rem; font-weight: 700; color: var(--accent);
+    background: var(--accent-soft); border-radius: 5px; padding: 1px 6px; font-variant-numeric: tabular-nums;
+  }
+  .neardup-preview { font-size: .82rem; color: var(--muted); }
+  .confirm-row {
+    margin-top: 10px; padding: 8px 10px; border: 1px solid var(--red);
+    border-radius: 8px; background: var(--red-soft);
+  }
+  .confirm-msg { font-size: .84rem; font-weight: 600; color: var(--red); margin-bottom: 8px; }
+  .confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .action-status { font-size: .82rem; color: var(--muted); margin-top: 8px; }
+  .action-status.action-done { color: var(--ok); font-weight: 600; }
+  .action-status.action-error { color: var(--red); font-weight: 600; }
+  .action-status.action-note { color: var(--flag); }
+
   details.future { margin: 0 0 20px; }
   details.future > summary {
     cursor: pointer; font-weight: 700; font-size: .82rem; text-transform: uppercase;
@@ -318,6 +359,10 @@
     // sibling function on the Supabase functions domain (D10). The CSP connect-src pins this same origin.
     var DATA_BASE = 'https://tafurkiqwdbpyhglxprs.supabase.co/functions/v1/bridge';
 
+    // The write-action sibling function (R2). It sits on the SAME Supabase functions origin as DATA_BASE,
+    // so the CSP connect-src origin token already authorizes it (connect-src matches by origin, not path).
+    var ACTIONS_BASE = 'https://tafurkiqwdbpyhglxprs.supabase.co/functions/v1/bridge-actions';
+
     var KEY_STORE = 'sparrowbrain.bridge.key';
 
     var workbench = document.getElementById('workbench');
@@ -359,6 +404,26 @@
         if (r.status === 401) { var e = new Error('unauthorized'); e.code = 401; throw e; }
         if (!r.ok) { var e2 = new Error('http'); e2.code = r.status; throw e2; }
         return r.json();
+      });
+    }
+
+    /* ---- POST wrapper for the write-action sibling (R2): keyed, JSON body, never a query param.
+       On any non-2xx the caller receives only an HTTP code, never a server or DB message, so the UI
+       can render a generic error and never leak an internal string. ---- */
+    function postAction(body) {
+      var key = getKey();
+      return fetch(ACTIONS_BASE + '/action', {
+        method: 'POST',
+        headers: { 'x-bridge-key': key, 'content-type': 'application/json' },
+        cache: 'no-store',
+        credentials: 'omit',
+        body: JSON.stringify(body)
+      }).then(function (r) {
+        if (r.status === 401) { var e = new Error('unauthorized'); e.code = 401; throw e; }
+        return r.json().then(function (data) {
+          if (!r.ok) { var e2 = new Error('http'); e2.code = r.status; throw e2; }
+          return data;
+        }, function () { var e3 = new Error('badjson'); e3.code = r.status || 0; throw e3; });
       });
     }
 
@@ -488,6 +553,162 @@
     }
 
     /* ================= QUEUE CARDS (Front) ================= */
+    // The live inbox count node is kept so a decided action can refresh the number in place, without a
+    // full re-render that would wipe other cards' in-progress check or confirm state.
+    var inboxCountState = { node: null };
+    function paintInboxCount(node, count) {
+      clear(node);
+      node.appendChild(document.createTextNode(fmt(count) + ' '));
+      node.appendChild(el('small', null, count === 1 ? 'note waiting' : 'notes waiting'));
+    }
+    // Lazy count refresh after a decision (D7): read /data, update the number only, stay quiet on soft errors.
+    function refreshInboxCount() {
+      fetchJson('/data').then(function (bundle) {
+        var q = (bundle && bundle.queues && bundle.queues.inbox_waiting) || {};
+        if (inboxCountState.node) paintInboxCount(inboxCountState.node, Number(q.count) || 0);
+      }).catch(function (e) {
+        if (e && e.code === 401) handle401();
+      });
+    }
+
+    // Similarity is rendered as a percent. The contract does not pin the scale, so a 0..1 cosine value is
+    // scaled to percent and an already-percent value is passed through.
+    function simPct(sim) {
+      var n = Number(sim);
+      if (isNaN(n)) return 'match';
+      if (n >= -1 && n <= 1) n = n * 100;
+      return Math.round(n) + '% match';
+    }
+    function renderNearDups(box, dups) {
+      clear(box);
+      box.hidden = false;
+      var list = Array.isArray(dups) ? dups : [];
+      box.appendChild(el('div', 'neardups-head', list.length
+        ? (list.length === 1 ? 'One close match already in the brain:' : list.length + ' close matches already in the brain:')
+        : 'No close matches. This one looks new to the brain.'));
+      if (!list.length) return;
+      var ul = el('ul', 'neardup-list');
+      list.forEach(function (d) {
+        d = d || {};
+        var li = document.createElement('li');
+        li.appendChild(el('span', 'neardup-sim', simPct(d.similarity)));
+        li.appendChild(el('span', 'neardup-preview', d.preview != null ? String(d.preview) : ''));
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    }
+
+    // One inbox item with the D6a/D7 three-control flow. Check (writes nothing) must run before Promote is
+    // enabled in this card session; Reject requires the inline confirm. The card updates in place from the
+    // server response; a failed action shows a generic message, never a server or DB string.
+    function inboxItem(it) {
+      it = it || {};
+      var li = document.createElement('li');
+      li.appendChild(el('div', 'item-content', it.content != null ? String(it.content) : ''));
+      var parts = [];
+      if (it.parked_at) parts.push('parked ' + timeText(it.parked_at));
+      if (it.source_surface) parts.push('via ' + String(it.source_surface));
+      li.appendChild(el('div', 'item-meta', parts.join('  |  ')));
+
+      var id = (it.id !== null && it.id !== undefined) ? String(it.id) : '';
+      if (!id) return li;  // no id: nothing to act on, render read-only
+
+      var checked = false, busy = false;
+
+      var actions = el('div', 'item-actions');
+      var checkBtn = el('button', 'btn-sm btn-check', 'Check');
+      checkBtn.type = 'button';
+      var promoteBtn = el('button', 'btn-sm btn-promote', 'Promote');
+      promoteBtn.type = 'button'; promoteBtn.disabled = true;
+      var rejectBtn = el('button', 'btn-sm btn-reject', 'Reject');
+      rejectBtn.type = 'button';
+      actions.appendChild(checkBtn);
+      actions.appendChild(promoteBtn);
+      actions.appendChild(rejectBtn);
+      li.appendChild(actions);
+
+      var dupsBox = el('div', 'neardups'); dupsBox.hidden = true; li.appendChild(dupsBox);
+      var confirmBox = el('div', 'confirm-row'); confirmBox.hidden = true; li.appendChild(confirmBox);
+      var statusEl = el('div', 'action-status'); statusEl.hidden = true; li.appendChild(statusEl);
+
+      function setBusy(v) {
+        busy = v;
+        checkBtn.disabled = v;
+        rejectBtn.disabled = v;
+        promoteBtn.disabled = v || !checked;   // D6a: promote stays disabled until a check runs
+      }
+      function showStatus(msg, cls) {
+        statusEl.className = 'action-status' + (cls ? ' ' + cls : '');
+        statusEl.textContent = msg;
+        statusEl.hidden = false;
+      }
+      function actionError(e) {
+        if (e && e.code === 401) { handle401(); return; }   // 401 clears the key back to the key card
+        showStatus('That action did not go through. Try again shortly.', 'action-error');
+      }
+      function onDecided(data, action) {
+        data = data || {};
+        var result = String(data.result || '');
+        actions.hidden = true; confirmBox.hidden = true; dupsBox.hidden = true;
+        li.className = 'decided';
+        if (result === 'already_decided') {
+          showStatus('Already decided. This item was worked elsewhere; nothing changed here.', 'action-note');
+        } else if (result === 'applied' && action === 'promote') {
+          var ref = (data.promoted_ref !== null && data.promoted_ref !== undefined) ? String(data.promoted_ref) : '';
+          showStatus('Promoted into thoughts.' + (ref ? ' Reference ' + ref + '.' : ''), 'action-done');
+        } else if (result === 'applied' && action === 'reject') {
+          showStatus('Rejected and purged. The audit keeps the record.', 'action-done');
+        } else {
+          showStatus('This item is decided.', 'action-note');
+        }
+        refreshInboxCount();
+      }
+
+      checkBtn.addEventListener('click', function () {
+        if (busy) return;
+        setBusy(true);
+        showStatus('Checking the brain for near duplicates.', null);
+        postAction({ action: 'check', id: id }).then(function (data) {
+          renderNearDups(dupsBox, data && data.near_dups);
+          checked = true;
+          statusEl.hidden = true;
+          setBusy(false);
+        }).catch(function (e) { actionError(e); setBusy(false); });
+      });
+
+      promoteBtn.addEventListener('click', function () {
+        if (busy || !checked) return;
+        setBusy(true);
+        showStatus('Promoting this note into thoughts.', null);
+        postAction({ action: 'promote', id: id })
+          .then(function (data) { onDecided(data, 'promote'); })
+          .catch(function (e) { actionError(e); setBusy(false); });
+      });
+
+      rejectBtn.addEventListener('click', function () {
+        if (busy) return;
+        clear(confirmBox);
+        confirmBox.hidden = false;
+        confirmBox.appendChild(el('div', 'confirm-msg', 'Reject purges this item; the audit keeps the record'));
+        var row = el('div', 'confirm-actions');
+        var yes = el('button', 'btn-sm btn-reject', 'Confirm reject'); yes.type = 'button';
+        var no = el('button', 'btn-sm btn-cancel', 'Cancel'); no.type = 'button';
+        row.appendChild(yes); row.appendChild(no);
+        confirmBox.appendChild(row);
+        no.addEventListener('click', function () { confirmBox.hidden = true; clear(confirmBox); });
+        yes.addEventListener('click', function () {
+          if (busy) return;
+          setBusy(true); yes.disabled = true; no.disabled = true;
+          showStatus('Rejecting and purging this note.', null);
+          postAction({ action: 'reject', id: id })
+            .then(function (data) { onDecided(data, 'reject'); })
+            .catch(function (e) { actionError(e); setBusy(false); yes.disabled = false; no.disabled = false; });
+        });
+      });
+
+      return li;
+    }
+
     function inboxCard(q) {
       q = q || {};
       var card = el('div', 'card');
@@ -498,9 +719,13 @@
 
       var count = Number(q.count) || 0;
       var big = el('p', 'bignum');
-      big.appendChild(document.createTextNode(fmt(count) + ' '));
-      big.appendChild(el('small', null, count === 1 ? 'note waiting' : 'notes waiting'));
+      paintInboxCount(big, count);
+      inboxCountState.node = big;
       card.appendChild(big);
+
+      // Standing destination note (D3): the click path writes to general thoughts only.
+      card.appendChild(el('p', 'card-note',
+        'Personal or Pinnacle content: leave it waiting and take it to the digest; the click path writes to general thoughts only.'));
 
       var items = Array.isArray(q.items) ? q.items : [];
       if (!count && !items.length) {
@@ -508,15 +733,7 @@
         return card;
       }
       var ul = el('ul', 'item-list');
-      items.forEach(function (it) {
-        var li = document.createElement('li');
-        li.appendChild(el('div', 'item-content', it && it.content != null ? String(it.content) : ''));
-        var parts = [];
-        if (it && it.parked_at) parts.push('parked ' + timeText(it.parked_at));
-        if (it && it.source_surface) parts.push('via ' + String(it.source_surface));
-        li.appendChild(el('div', 'item-meta', parts.join('  |  ')));
-        ul.appendChild(li);
-      });
+      items.forEach(function (it) { ul.appendChild(inboxItem(it)); });
       card.appendChild(ul);
       return card;
     }
