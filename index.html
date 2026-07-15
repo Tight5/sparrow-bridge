@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src https://tafurkiqwdbpyhglxprs.supabase.co; style-src 'sha256-wzzbUWJg6qLi08Sf03vDbhrkGjhsdwb+xFkbRqqRabQ='; script-src 'sha256-9RmIRhh6UoTk3PKTO9sDE77jZM3ANENTSEw4rinMPvc='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src https://tafurkiqwdbpyhglxprs.supabase.co; style-src 'sha256-wzzbUWJg6qLi08Sf03vDbhrkGjhsdwb+xFkbRqqRabQ='; script-src 'sha256-2mrsQJ8+GkyIJBEnLHnWbllJCqj9zgBvPQUlk8Zx4zU='">
 <meta name="referrer" content="no-referrer">
 <title>SparrowBrain Bridge</title>
 <style>
@@ -608,6 +608,22 @@
       var parts = [];
       if (it.parked_at) parts.push('parked ' + timeText(it.parked_at));
       if (it.source_surface) parts.push('via ' + String(it.source_surface));
+      // R5 T4: render the stored near-duplicate measure honestly (migration 31, FR-STAT-04).
+      // NULL near_dup_checked_at = "not checked" (never a false zero).
+      if (it.near_dup_checked_at) {
+        var cnt = Number(it.near_dup_count || 0);
+        var pctSim = (it.near_dup_top_sim !== null && it.near_dup_top_sim !== undefined)
+          ? Math.round(Number(it.near_dup_top_sim) * 100) + '%' : null;
+        if (cnt > 0) {
+          parts.push(cnt + ' possible dup' + (cnt === 1 ? '' : 's') + (pctSim ? ' (top ' + pctSim + ')' : ''));
+        } else if (pctSim) {
+          parts.push('closest ' + pctSim + ' (no dups)');
+        } else {
+          parts.push('no similar found');
+        }
+      } else {
+        parts.push('dup-check not run');
+      }
       li.appendChild(el('div', 'item-meta', parts.join('  |  ')));
 
       var id = (it.id !== null && it.id !== undefined) ? String(it.id) : '';
