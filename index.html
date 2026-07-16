@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src https://tafurkiqwdbpyhglxprs.supabase.co; style-src 'sha256-wzzbUWJg6qLi08Sf03vDbhrkGjhsdwb+xFkbRqqRabQ='; script-src 'sha256-etLxCTq8MbAGXND9eYs+r58V7VMgPF/6/CptuV1M/Zc='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src https://tafurkiqwdbpyhglxprs.supabase.co; style-src 'sha256-wzzbUWJg6qLi08Sf03vDbhrkGjhsdwb+xFkbRqqRabQ='; script-src 'sha256-39XMYh2f2h/M7Q7AyS7pEICFqMeLAobNh907IZFmpWI='">
 <meta name="referrer" content="no-referrer">
 <title>SparrowBrain Bridge</title>
 <style>
@@ -315,6 +315,7 @@
   <!-- TABS -->
   <nav class="tabs" role="tablist" aria-label="Workbench views">
     <button type="button" class="tab" id="tab-front" role="tab" aria-controls="panel-front" aria-selected="true">Front</button>
+    <button type="button" class="tab" id="tab-tasks" role="tab" aria-controls="panel-tasks" aria-selected="false">Tasks</button>
     <button type="button" class="tab" id="tab-health" role="tab" aria-controls="panel-health" aria-selected="false">Health</button>
     <button type="button" class="tab" id="tab-brief" role="tab" aria-controls="panel-brief" aria-selected="false">Brief</button>
     <button type="button" class="tab" id="tab-buildsheet" role="tab" aria-controls="panel-buildsheet" aria-selected="false">Build sheet</button>
@@ -331,6 +332,7 @@
   </section>
 
   <!-- HEALTH PANEL: six tiles -->
+  <section id="panel-tasks" role="tabpanel" aria-labelledby="tab-tasks" hidden></section>
   <section id="panel-health" role="tabpanel" aria-labelledby="tab-health" hidden></section>
 
   <!-- BRIEF PANEL -->
@@ -1077,6 +1079,132 @@
     }
 
     /* ================= RENDER + LOAD ================= */
+    // R7 K3: renderTasks - the Tasks tab. One task card per open/in-progress row from the
+    // /data queues.tasks bundle. Each card carries state-appropriate disposition buttons that
+    // POST via the R2 postAction helper (same auth + error path as inbox actions). No inline
+    // handlers, no innerHTML, no new inline styles: everything reuses existing btn-sm classes
+    // so the meta CSP hashes stay valid.
+    function renderTasks(bundle) {
+      var panel = document.getElementById('panel-tasks');
+      clear(panel);
+      var q = (bundle && bundle.queues && bundle.queues.tasks) || null;
+      var items = (q && Array.isArray(q.items)) ? q.items : [];
+
+      var tile = el('section', 'tile');
+      var h = el('h2');
+      h.appendChild(el('span', 'tile-num', 'Tasks'));
+      h.appendChild(document.createTextNode(' ' + items.length + ' open or in progress'));
+      tile.appendChild(h);
+      tile.appendChild(el('p', 'tile-q',
+        'The day\'s work. Accept to start; Defer sends it back to open; Complete finishes; Drop discards (audit keeps the record).'));
+
+      if (!items.length) {
+        tile.appendChild(el('p', 'tile-note', 'No open or in-progress tasks. When a task is promoted from the inbox or created via a founder tap it will appear here.'));
+        panel.appendChild(tile);
+        return;
+      }
+
+      var ul = document.createElement('ul');
+      ul.className = 'inbox-list';
+      items.forEach(function (t) { ul.appendChild(taskItem(t)); });
+      tile.appendChild(ul);
+      panel.appendChild(tile);
+    }
+
+    function taskItem(t) {
+      t = t || {};
+      var li = document.createElement('li');
+      li.appendChild(el('div', 'item-content', t.handle != null ? String(t.handle) : ''));
+      if (t.description) li.appendChild(el('div', 'item-meta', String(t.description)));
+      var parts = [];
+      parts.push('state ' + String(t.state || 'unknown'));
+      if (t.lane) parts.push('lane ' + String(t.lane));
+      if (t.source_ref_type) parts.push('from ' + String(t.source_ref_type) + (t.source_ref ? ' ' + String(t.source_ref) : ''));
+      if (t.updated_at) parts.push('updated ' + timeText(t.updated_at));
+      li.appendChild(el('div', 'item-meta', parts.join('  |  ')));
+
+      var id = (t.id !== null && t.id !== undefined) ? String(t.id) : '';
+      if (!id) return li;
+      var state = String(t.state || '');
+
+      var actions = el('div', 'item-actions');
+      var busy = false;
+      function setBusy(v) {
+        busy = v;
+        Array.prototype.forEach.call(actions.querySelectorAll('button'), function (b) { b.disabled = v; });
+      }
+      var statusEl = el('div', 'action-status'); statusEl.hidden = true;
+      var confirmBox = el('div', 'confirm-row'); confirmBox.hidden = true;
+      function showStatus(msg, cls) {
+        statusEl.className = 'action-status' + (cls ? ' ' + cls : '');
+        statusEl.textContent = msg;
+        statusEl.hidden = false;
+      }
+      function actionError(e) {
+        if (e && e.code === 401) { handle401(); return; }
+        setBusy(false);
+        showStatus('That action did not go through. Try again shortly.', 'action-error');
+      }
+      function onDone(action) {
+        return function (data) {
+          data = data || {};
+          actions.hidden = true; confirmBox.hidden = true;
+          li.className = 'decided';
+          var newState = String(data.state || '');
+          var msg = 'That action landed';
+          if (action === 'accept') msg = 'Accepted. In progress.';
+          else if (action === 'defer') msg = 'Deferred. Back to open.';
+          else if (action === 'complete') msg = 'Completed. The audit keeps the record.';
+          else if (action === 'drop') msg = 'Dropped. The audit keeps the record.';
+          if (newState) msg = msg + ' State now: ' + newState + '.';
+          showStatus(msg, 'action-done');
+        };
+      }
+      function fire(action) {
+        if (busy) return;
+        setBusy(true);
+        postAction({ action: action, id: id }).then(onDone(action)).catch(actionError);
+      }
+      function confirmThenFire(action, label) {
+        if (busy) return;
+        confirmBox.hidden = false;
+        clear(confirmBox);
+        confirmBox.appendChild(el('span', 'confirm-msg', label + ' this task; the audit keeps the record.'));
+        var yes = el('button', 'btn-sm btn-reject', label);
+        yes.type = 'button';
+        yes.addEventListener('click', function () { confirmBox.hidden = true; fire(action); });
+        var no = el('button', 'btn-sm', 'Cancel');
+        no.type = 'button';
+        no.addEventListener('click', function () { confirmBox.hidden = true; });
+        confirmBox.appendChild(yes);
+        confirmBox.appendChild(no);
+      }
+      function mkBtn(cls, label, onClick) {
+        var b = el('button', 'btn-sm ' + cls, label);
+        b.type = 'button';
+        b.addEventListener('click', onClick);
+        return b;
+      }
+
+      // State-appropriate buttons per the R7 wireframe:
+      //   open        -> Accept, Complete, Drop
+      //   in-progress -> Defer, Complete, Drop
+      // (Complete is available from both; Drop always available with a confirm.)
+      if (state === 'open') {
+        actions.appendChild(mkBtn('btn-check',   'Accept',   function () { fire('accept'); }));
+      }
+      if (state === 'in-progress') {
+        actions.appendChild(mkBtn('btn-check',   'Defer',    function () { fire('defer'); }));
+      }
+      actions.appendChild(mkBtn('btn-promote', 'Complete', function () { fire('complete'); }));
+      actions.appendChild(mkBtn('btn-reject',  'Drop',     function () { confirmThenFire('drop', 'Drop'); }));
+
+      li.appendChild(actions);
+      li.appendChild(confirmBox);
+      li.appendChild(statusEl);
+      return li;
+    }
+
     function render(bundle) {
       hideBanner();
       hideAuth();
@@ -1084,6 +1212,7 @@
       renderVerdict(bundle.verdict);
       renderQueues(bundle);
       renderModules(bundle);
+      renderTasks(bundle);
       renderHealth(bundle);
       renderMeta(bundle);
     }
@@ -1181,6 +1310,7 @@
     /* ---- Tabs ---- */
     var tabs = [
       { btn: document.getElementById('tab-front'), panel: document.getElementById('panel-front'), on: null },
+      { btn: document.getElementById('tab-tasks'), panel: document.getElementById('panel-tasks'), on: null },
       { btn: document.getElementById('tab-health'), panel: document.getElementById('panel-health'), on: null },
       { btn: document.getElementById('tab-brief'), panel: document.getElementById('panel-brief'), on: loadBrief },
       { btn: document.getElementById('tab-buildsheet'), panel: document.getElementById('panel-buildsheet'), on: loadBuildsheet }
