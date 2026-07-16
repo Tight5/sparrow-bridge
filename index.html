@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src https://tafurkiqwdbpyhglxprs.supabase.co; style-src 'sha256-wzzbUWJg6qLi08Sf03vDbhrkGjhsdwb+xFkbRqqRabQ='; script-src 'sha256-2mrsQJ8+GkyIJBEnLHnWbllJCqj9zgBvPQUlk8Zx4zU='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src https://tafurkiqwdbpyhglxprs.supabase.co; style-src 'sha256-wzzbUWJg6qLi08Sf03vDbhrkGjhsdwb+xFkbRqqRabQ='; script-src 'sha256-etLxCTq8MbAGXND9eYs+r58V7VMgPF/6/CptuV1M/Zc='">
 <meta name="referrer" content="no-referrer">
 <title>SparrowBrain Bridge</title>
 <style>
@@ -1017,6 +1017,45 @@
         });
       }
       panel.appendChild(deltaT.tile);
+
+      // R5 T7: Harvest tile. Shows staging counts + last breaker halt.
+      var harv = h.harvest || null;
+      var harvTile = el('section', 'tile');
+      var hh = el('h2');
+      hh.appendChild(el('span', 'tile-num', 'Harvest'));
+      hh.appendChild(document.createTextNode(' Staging + breaker'));
+      harvTile.appendChild(hh);
+      harvTile.appendChild(el('p', 'tile-q',
+        'Bulk imports in the staging pen. Counts only; NOT brain content until you promote from the inbox.'));
+      if (!harv || (harv.batches && harv.batches.total === 0 && harv.items && harv.items.total === 0)) {
+        harvTile.appendChild(el('p', 'tile-note', 'Nothing staged. Run scripts/harvest_import.py to load a ChatGPT or Claude export.'));
+      } else {
+        var hdl = el('dl', 'kv-grid');
+        function hkv(label, value) { hdl.appendChild(el('dt', null, label)); hdl.appendChild(el('dd', null, value)); }
+        var b = harv.batches || {};
+        var it = harv.items || {};
+        hkv('Batches total', fmt(b.total));
+        hkv('Batches awaiting', fmt(b.awaiting));
+        var byS = b.by_state || {};
+        var states = ['staged','screening','atomizing','promoted','discarded'];
+        states.forEach(function (s) {
+          if (byS[s]) hkv('  batches ' + s, fmt(byS[s]));
+        });
+        hkv('Items total', fmt(it.total));
+        var itByS = it.by_state || {};
+        ['staged','screened','atomized','parked','discarded'].forEach(function (s) {
+          if (itByS[s]) hkv('  items ' + s, fmt(itByS[s]));
+        });
+        harvTile.appendChild(hdl);
+        if (harv.last_breaker_halt) {
+          var lb = harv.last_breaker_halt;
+          var note = el('p', 'tile-note',
+            'Last circuit-breaker halt: ' + (lb.updated_at ? absUTC(lb.updated_at) : 'unknown') +
+            (lb.notes ? ' - ' + String(lb.notes) : ''));
+          harvTile.appendChild(note);
+        }
+      }
+      panel.appendChild(harvTile);
     }
 
     /* ================= META FOOTER ================= */
