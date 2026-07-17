@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src https://tafurkiqwdbpyhglxprs.supabase.co; style-src 'sha256-wzzbUWJg6qLi08Sf03vDbhrkGjhsdwb+xFkbRqqRabQ='; script-src 'sha256-39XMYh2f2h/M7Q7AyS7pEICFqMeLAobNh907IZFmpWI='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src https://tafurkiqwdbpyhglxprs.supabase.co; style-src 'sha256-OsUWPmIxEXEhy2k/z2muuT1rF3OVYwHLmYJFcplVf0Q='; script-src 'sha256-pVFEkFXgNUxOvizy99Woukw1I8dETSwS6VjRUBA7xXg='">
 <meta name="referrer" content="no-referrer">
 <title>SparrowBrain Bridge</title>
 <style>
@@ -157,7 +157,6 @@
     background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
     box-shadow: var(--shadow); padding: 16px 18px;
   }
-  .card.awaiting { border-style: dashed; background: var(--surface-2); box-shadow: none; }
   .card h3 { font-size: .95rem; margin: 0 0 6px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
   .card .bignum { font-size: 2rem; font-weight: 700; line-height: 1; margin: 6px 0; }
   .card .bignum small { font-size: .95rem; font-weight: 600; color: var(--muted); }
@@ -168,9 +167,6 @@
     letter-spacing: .05em; border-radius: 5px; padding: 1px 6px; border: 1px solid var(--border); color: var(--muted);
   }
   .pill.live { color: var(--ok); border-color: var(--ok); }
-  .pill.awaiting { color: var(--flag); border-color: var(--flag); }
-  .pill.amber { color: var(--flag); border-color: var(--flag); }
-  .pill.red { color: var(--red); border-color: var(--red); }
 
   ul.item-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
   ul.item-list li { border-top: 1px solid var(--border); padding-top: 8px; }
@@ -218,13 +214,6 @@
   .action-status.action-done { color: var(--ok); font-weight: 600; }
   .action-status.action-error { color: var(--red); font-weight: 600; }
   .action-status.action-note { color: var(--flag); }
-
-  details.future { margin: 0 0 20px; }
-  details.future > summary {
-    cursor: pointer; font-weight: 700; font-size: .82rem; text-transform: uppercase;
-    letter-spacing: .04em; color: var(--muted); padding: 6px 0;
-  }
-  details.future[open] > summary { margin-bottom: 12px; }
 
   /* ---- Tables (health tab) ---- */
   .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -321,14 +310,9 @@
     <button type="button" class="tab" id="tab-buildsheet" role="tab" aria-controls="panel-buildsheet" aria-selected="false">Build sheet</button>
   </nav>
 
-  <!-- FRONT PANEL: what needs me + modules -->
+  <!-- FRONT PANEL: verdict (above) plus what-needs-me -->
   <section id="panel-front" role="tabpanel" aria-labelledby="tab-front">
     <div class="card-grid" id="queues"></div>
-    <div class="card-grid" id="modules"></div>
-    <details class="future" id="future-modules" hidden>
-      <summary id="future-summary">Future modules</summary>
-      <div class="card-grid" id="future-modules-grid"></div>
-    </details>
   </section>
 
   <!-- HEALTH PANEL: six tiles -->
@@ -534,14 +518,14 @@
       section.className = 'tile verdict level-' + level.toLowerCase();
       badge.textContent = level;
 
-      // rebuild the line, keeping the badge node
+      // rebuild the line, keeping the badge node. For a flagged verdict the reasons are listed right
+      // below, so the badge stands alone; only the all-clear case carries a summary line.
       clear(line);
       line.appendChild(badge);
       var reasonList = Array.isArray(v.reasons) ? v.reasons : [];
-      var summary = level === 'GREEN'
-        ? 'No flags on the health checks.'
-        : (reasonList.length + (reasonList.length === 1 ? ' reason' : ' reasons') + ' to look at.');
-      line.appendChild(document.createTextNode(summary));
+      if (level === 'GREEN') {
+        line.appendChild(document.createTextNode('No flags on the health checks.'));
+      }
 
       clear(reasons);
       if (reasonList.length) {
@@ -735,15 +719,15 @@
       h.appendChild(el('span', 'pill live', 'Live'));
       card.appendChild(h);
 
+      // Standing destination note (D3), trimmed to one muted line at the top of the card.
+      card.appendChild(el('p', 'card-note',
+        'Promote writes to your general thoughts. Personal or Pinnacle items: leave them for the digest.'));
+
       var count = Number(q.count) || 0;
       var big = el('p', 'bignum');
       paintInboxCount(big, count);
       inboxCountState.node = big;
       card.appendChild(big);
-
-      // Standing destination note (D3): the click path writes to general thoughts only.
-      card.appendChild(el('p', 'card-note',
-        'Personal or Pinnacle content: leave it waiting and take it to the digest; the click path writes to general thoughts only.'));
 
       var items = Array.isArray(q.items) ? q.items : [];
       if (!count && !items.length) {
@@ -756,51 +740,31 @@
       return card;
     }
 
-    function flagsCard(flags, count) {
+    // A tight one-card tasks summary for the Front. The full queue lives on the Tasks tab; this is the
+    // glance, with a jump button that switches to that tab by panel id.
+    function tasksSummary(t) {
+      t = t || {};
+      var by = t.by_state || {};
+      var open = Number(by.open || 0);
+      var prog = Number(by['in-progress'] || 0);
+      var total = open + prog;
       var card = el('div', 'card');
-      var h = el('h3');
-      h.appendChild(document.createTextNode('Flags'));
-      h.appendChild(el('span', 'pill live', 'Live'));
+      var h = el('h2');
+      h.appendChild(el('span', 'tile-num', 'Tasks'));
+      h.appendChild(document.createTextNode(total ? (' ' + total + ' need you') : ' none open'));
       card.appendChild(h);
-
-      var list = Array.isArray(flags) ? flags : [];
-      var n = (count === null || count === undefined) ? list.length : Number(count);
-      var big = el('p', 'bignum');
-      big.appendChild(document.createTextNode(fmt(n) + ' '));
-      big.appendChild(el('small', null, n === 1 ? 'flag raised' : 'flags raised'));
-      card.appendChild(big);
-
-      if (!list.length) {
-        card.appendChild(el('p', 'empty-live', 'No flags raised right now.'));
-        return card;
+      if (!total) {
+        card.appendChild(el('p', 'tile-note', 'No open or in-progress tasks.'));
+      } else {
+        var line = [];
+        if (prog) line.push(prog + ' in progress');
+        if (open) line.push(open + ' open');
+        card.appendChild(el('p', 'tile-q', line.join(', ') + '.'));
+        var jump = el('button', 'btn-sm btn-check', 'Open the Tasks tab');
+        jump.type = 'button';
+        jump.addEventListener('click', function () { selectTabByPanelId('panel-tasks'); });
+        card.appendChild(jump);
       }
-      var ul = el('ul', 'item-list');
-      list.forEach(function (f) {
-        var li = document.createElement('li');
-        var top = el('div', 'item-content');
-        var sev = String((f && f.severity) || '').toLowerCase();
-        var pillCls = sev === 'red' ? 'pill red' : 'pill amber';
-        top.appendChild(el('span', pillCls, (f && f.code) ? String(f.code) : 'flag'));
-        li.appendChild(top);
-        if (f && f.detail) li.appendChild(el('div', 'item-meta', String(f.detail)));
-        ul.appendChild(li);
-      });
-      card.appendChild(ul);
-      return card;
-    }
-
-    // Drafts and decisions have no substrate yet: an honest named awaiting-module state (D4), visually
-    // distinct from a live zero by the dashed card and the "Lands at RX" pill.
-    function awaitingCard(title, lands, blurb) {
-      var card = el('div', 'card awaiting');
-      var h = el('h3');
-      h.appendChild(document.createTextNode(title));
-      h.appendChild(el('span', 'pill awaiting', 'Awaiting module'));
-      card.appendChild(h);
-      card.appendChild(el('p', null, blurb));
-      var p = el('p');
-      p.appendChild(el('span', 'pill', 'Lands at ' + lands));
-      card.appendChild(p);
       return card;
     }
 
@@ -809,53 +773,7 @@
       var host = document.getElementById('queues');
       clear(host);
       host.appendChild(inboxCard(q.inbox_waiting));
-      host.appendChild(flagsCard(bundle.flags, q.flags_count));
-      var drafts = q.drafts_awaiting_review || {};
-      var decisions = q.decisions_pending || {};
-      host.appendChild(awaitingCard('Drafts awaiting review',
-        (drafts.lands || 'R3'),
-        'Draft review turns on when the drafts pipeline lands. Not a live zero, no drafts surface exists yet.'));
-      host.appendChild(awaitingCard('Decisions pending',
-        (decisions.lands || 'R2'),
-        'The pending-decision queue turns on when the actions layer lands. Not a live zero, no queue exists yet.'));
-    }
-
-    /* ================= MODULE CARDS (Front) ================= */
-    function isFuture(m) {
-      if (m && m.future === true) return true;
-      var s = String((m && m.state) || '').toLowerCase();
-      return /future|planned|inactive|upcoming|later|not built|deferred|pending/.test(s);
-    }
-    function moduleCard(m) {
-      var card = el('div', 'card' + (isFuture(m) ? ' awaiting' : ''));
-      var h = el('h3');
-      h.appendChild(document.createTextNode((m && m.name) ? String(m.name) : String((m && m.id) || 'Module')));
-      if (m && m.id) h.appendChild(el('span', 'pill', String(m.id)));
-      card.appendChild(h);
-      if (m && m.state) card.appendChild(el('p', null, 'State: ' + String(m.state)));
-      if (m && m.queue_count !== null && m.queue_count !== undefined) {
-        card.appendChild(el('p', null, 'Queue: ' + fmt(m.queue_count)));
-      }
-      if (m && m.phase) card.appendChild(el('p', null, 'Phase: ' + String(m.phase)));
-      return card;
-    }
-    function renderModules(bundle) {
-      var mods = Array.isArray(bundle.modules) ? bundle.modules : [];
-      var active = document.getElementById('modules');
-      var futureWrap = document.getElementById('future-modules');
-      var futureGrid = document.getElementById('future-modules-grid');
-      clear(active); clear(futureGrid);
-      var futureCount = 0;
-      mods.forEach(function (m) {
-        if (isFuture(m)) { futureGrid.appendChild(moduleCard(m)); futureCount++; }
-        else { active.appendChild(moduleCard(m)); }
-      });
-      if (!active.firstChild) {
-        active.appendChild(el('div', 'card', 'No active modules reported.'));
-      }
-      futureWrap.hidden = (futureCount === 0);
-      document.getElementById('future-summary').textContent =
-        'Future modules (' + futureCount + ')';
+      host.appendChild(tasksSummary(q.tasks));
     }
 
     /* ================= HEALTH PANEL (six tiles) ================= */
@@ -1082,7 +1000,7 @@
     // R7 K3: renderTasks - the Tasks tab. One task card per open/in-progress row from the
     // /data queues.tasks bundle. Each card carries state-appropriate disposition buttons that
     // POST via the R2 postAction helper (same auth + error path as inbox actions). No inline
-    // handlers, no innerHTML, no new inline styles: everything reuses existing btn-sm classes
+    // handlers, no raw HTML injection, no new inline styles: everything reuses existing btn-sm classes
     // so the meta CSP hashes stay valid.
     function renderTasks(bundle) {
       var panel = document.getElementById('panel-tasks');
@@ -1211,7 +1129,6 @@
       workbench.hidden = false;
       renderVerdict(bundle.verdict);
       renderQueues(bundle);
-      renderModules(bundle);
       renderTasks(bundle);
       renderHealth(bundle);
       renderMeta(bundle);
@@ -1322,6 +1239,12 @@
         t.panel.hidden = !sel;
       });
       if (tabs[idx].on) tabs[idx].on();
+    }
+    // Switch tabs by panel id so a jump button never hardcodes an index (indices shift if tabs change).
+    function selectTabByPanelId(id) {
+      for (var i = 0; i < tabs.length; i++) {
+        if (tabs[i].panel && tabs[i].panel.id === id) { selectTab(i); return; }
+      }
     }
     tabs.forEach(function (t, i) {
       t.btn.addEventListener('click', function () { selectTab(i); });
