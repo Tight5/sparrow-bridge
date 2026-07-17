@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src https://tafurkiqwdbpyhglxprs.supabase.co; style-src 'sha256-OsUWPmIxEXEhy2k/z2muuT1rF3OVYwHLmYJFcplVf0Q='; script-src 'sha256-pVFEkFXgNUxOvizy99Woukw1I8dETSwS6VjRUBA7xXg='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src https://tafurkiqwdbpyhglxprs.supabase.co; style-src 'sha256-FiB4sUk9FgEfAbRyn1PtzJ+WmtzggoDHV2KwIM3g5pY='; script-src 'sha256-flio0y+RW+mhCa6naWNB4zoy1iiCzC06oWvue9Dfb1k='">
 <meta name="referrer" content="no-referrer">
 <title>SparrowBrain Bridge</title>
 <style>
@@ -122,6 +122,13 @@
     border-left: 3px solid var(--border); padding-left: 10px;
   }
 
+  /* ---- Plain-sentence list (recent activity) ---- */
+  ul.plain-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+  ul.plain-list li {
+    font-size: .9rem; color: var(--text); padding: 8px 10px; border-radius: 8px;
+    background: var(--surface-2); border: 1px solid var(--border);
+  }
+
   /* ---- Verdict strip ---- */
   .verdict { border-left: 6px solid var(--flag); background: var(--flag-soft); }
   .verdict.level-green { border-left-color: var(--ok); background: var(--accent-soft); }
@@ -236,18 +243,13 @@
   .kv-grid dt { color: var(--muted); }
   .kv-grid dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
 
-  /* ---- Brief + build sheet ---- */
+  /* ---- Brief ---- */
   .brief-note { color: var(--muted); font-size: .82rem; font-style: italic; margin: 0 0 14px; }
   .brief-section { margin: 0 0 18px; }
   .brief-section h3 { font-size: .95rem; margin: 0 0 6px; }
   .brief-section ul { margin: 0; padding-left: 18px; }
   .brief-section li { font-size: .9rem; margin: 3px 0; }
   .brief-section p { font-size: .9rem; margin: 4px 0; }
-  pre.buildsheet {
-    font-family: var(--mono); font-size: .82rem; line-height: 1.5;
-    background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
-    padding: 14px 16px; overflow-x: auto; white-space: pre-wrap; word-break: break-word;
-  }
   .panel-status { color: var(--muted); font-size: .9rem; margin: 8px 0; }
   .panel-status.error { color: var(--red); font-weight: 600; }
 
@@ -307,7 +309,6 @@
     <button type="button" class="tab" id="tab-tasks" role="tab" aria-controls="panel-tasks" aria-selected="false">Tasks</button>
     <button type="button" class="tab" id="tab-health" role="tab" aria-controls="panel-health" aria-selected="false">Health</button>
     <button type="button" class="tab" id="tab-brief" role="tab" aria-controls="panel-brief" aria-selected="false">Brief</button>
-    <button type="button" class="tab" id="tab-buildsheet" role="tab" aria-controls="panel-buildsheet" aria-selected="false">Build sheet</button>
   </nav>
 
   <!-- FRONT PANEL: verdict (above) plus what-needs-me -->
@@ -323,12 +324,6 @@
   <section id="panel-brief" role="tabpanel" aria-labelledby="tab-brief" hidden>
     <p class="panel-status" id="brief-status">Open this tab to compose the morning brief.</p>
     <div id="brief-body"></div>
-  </section>
-
-  <!-- BUILD SHEET PANEL -->
-  <section id="panel-buildsheet" role="tabpanel" aria-labelledby="tab-buildsheet" hidden>
-    <p class="panel-status" id="buildsheet-status">Open this tab to load the build sheet.</p>
-    <div id="buildsheet-body"></div>
   </section>
 
 </main>
@@ -358,7 +353,7 @@
     var keyInput = document.getElementById('key-input');
     var metaFooter = document.getElementById('meta-footer');
 
-    var briefLoaded = false, buildsheetLoaded = false;
+    var briefLoaded = false;
 
     /* ---- Key + view helpers ---- */
     function getKey() { try { return localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; } }
@@ -437,6 +432,79 @@
       return r ? (r + ' (' + a + ')') : a;
     }
     function fmt(n) { if (n === null || n === undefined || n === '') return ''; return Number(n).toLocaleString('en-US'); }
+
+    /* ---- Plain-language helpers (situational context; no raw table names or op codes surfaced) ---- */
+    // Natural relative phrase from an ISO time, never the raw UTC stamp.
+    function plainRelTime(iso) {
+      var then = new Date(iso).getTime();
+      if (isNaN(then)) return '';
+      var s = Math.max(0, Math.floor((Date.now() - then) / 1000));
+      if (s < 45) return 'just now';
+      var m = Math.floor(s / 60);
+      if (m < 60) return (m <= 1) ? 'about a minute ago' : 'about ' + m + ' minutes ago';
+      var hh = Math.floor(m / 60);
+      if (hh < 24) return (hh <= 1) ? 'about an hour ago' : 'about ' + hh + ' hours ago';
+      var d = Math.floor(hh / 24);
+      return (d === 1) ? 'yesterday' : d + ' days ago';
+    }
+    // Whole-day relative phrase between a YYYY-MM-DD date and a reference time, both in UTC days.
+    function plainDateRel(dateStr, refIso) {
+      var then = new Date(dateStr + 'T00:00:00Z').getTime();
+      if (isNaN(then)) return '';
+      var ref = refIso ? new Date(refIso).getTime() : Date.now();
+      if (isNaN(ref)) ref = Date.now();
+      var diff = Math.floor(ref / 86400000) - Math.floor(then / 86400000);
+      if (diff <= 0) return 'today';
+      if (diff === 1) return 'yesterday';
+      return diff + ' days ago';
+    }
+    // Subject clause from the audit authority. Identities only, never capture content.
+    function plainSubject(name) {
+      var a = (name === null || name === undefined) ? '' : String(name);
+      if (a.indexOf('founder:') === 0) return 'You';
+      if (a === 'open-brain-mcp') return 'The capture tool';
+      if (a.indexOf('agent:') === 0) return 'A background agent';
+      if (a === '' || a === 'UNATTRIBUTED') return 'An unattributed write';
+      return a;  // an unexpected authority identity, shown as-is (never content)
+    }
+    // Verb clause from operation + table. Maps to a human object; an unmapped table never leaks its name.
+    function plainVerb(operation, table) {
+      var key = String(operation || '').toUpperCase() + '|' + String(table || '').toLowerCase();
+      var map = {
+        'INSERT|thoughts': 'added a thought',
+        'UPDATE|thoughts': 'updated a thought',
+        'INSERT|claims': 'added a claim',
+        'UPDATE|claims': 'updated a claim',
+        'INSERT|wiki_pages': 'added a wiki page',
+        'UPDATE|wiki_pages': 'updated a wiki page',
+        'INSERT|capture_inbox': 'parked an item to the inbox',
+        'UPDATE|capture_inbox': 'acted on an inbox item',
+        'DELETE|capture_inbox': 'cleared an inbox item',
+        'INSERT|tasks': 'created a task',
+        'UPDATE|tasks': 'updated a task'
+      };
+      return map[key] || 'made a change';
+    }
+    // One masking-safe sentence: action + who + when. Content, table name, and op code stay hidden.
+    function plainActivity(r) {
+      r = r || {};
+      var subject = plainSubject(r.authorized_by);
+      var when = plainRelTime(r.occurred_at);
+      var whenPart = when ? (', ' + when) : '';
+      if (subject === 'An unattributed write') {
+        return subject + ' was recorded' + whenPart + '.';
+      }
+      return subject + ' ' + plainVerb(r.operation, r.table_name) + whenPart + '.';
+    }
+    // Footer backup line, humanized: relative date + verified flag only. No path, bytes, or sha256.
+    function plainBackup(line, refIso) {
+      var s = String(line);
+      var dm = s.match(/\d{4}-\d{2}-\d{2}/);
+      var rel = dm ? plainDateRel(dm[0], refIso) : '';
+      var when = rel || 'date unknown';
+      var verified = /pass/i.test(s) ? 'verified good.' : 'not verified.';
+      return 'Last backup: ' + when + ', ' + verified;
+    }
 
     /* ---- DOM builders (textContent and createElement only, never raw HTML injection) ---- */
     function el(tag, cls, text) {
@@ -826,23 +894,27 @@
       }
       panel.appendChild(laneT.tile);
 
-      // Tile 3: recent activity
-      var recentT = tableTile('Recent', 'Recent activity', 'What changed lately, and who authorized it?',
-        'The most recent gated writes, newest first, metadata only. What was written is never shown.',
-        [{ label: 'When (UTC)' }, { label: 'Authority' }, { label: 'Table' }, { label: 'Operation' }]);
+      // Tile 3: recent activity, as plain sentences (action + who + when only; content never shown)
+      var recentTile = el('section', 'tile');
+      var rh = el('h2');
+      rh.appendChild(el('span', 'tile-num', 'Recent'));
+      rh.appendChild(document.createTextNode(' Recent activity'));
+      recentTile.appendChild(rh);
+      recentTile.appendChild(el('p', 'tile-q', 'What changed lately, and who authorized it?'));
       var recent = Array.isArray(h.recent) ? h.recent : [];
-      if (!recent.length) { emptyRow(recentT.tbody, 4, 'No recent activity recorded.'); }
-      else {
+      if (!recent.length) {
+        recentTile.appendChild(el('p', 'tile-note', 'Nothing has changed recently.'));
+      } else {
+        var rul = el('ul', 'plain-list');
         recent.forEach(function (r) {
-          var tr = document.createElement('tr');
-          tr.appendChild(timeCell(r.occurred_at));
-          tr.appendChild(authorityCell(r.authorized_by));
-          tr.appendChild(cell(r.table_name));
-          tr.appendChild(cell(r.operation));
-          recentT.tbody.appendChild(tr);
+          var li = el('li', null, plainActivity(r));
+          if (r && r.occurred_at) li.setAttribute('title', absUTC(r.occurred_at));
+          rul.appendChild(li);
         });
+        recentTile.appendChild(rul);
       }
-      panel.appendChild(recentT.tile);
+      recentTile.appendChild(el('p', 'tile-note', 'What changed and when. The actual content is never shown.'));
+      panel.appendChild(recentTile);
 
       // Tile 4: degraded backlog
       var degTile = el('section', 'tile');
@@ -985,11 +1057,7 @@
       clear(band);
       if (m.generated_at) band.appendChild(el('div', null, 'Data generated ' + timeText(m.generated_at)));
       if (m.latest_snapshot_at) band.appendChild(el('div', null, 'Latest snapshot ' + absUTC(m.latest_snapshot_at)));
-      if (m.backup_line) band.appendChild(el('div', null, String(m.backup_line)));
-      if (m.bundle_commit || m.bundled_at) {
-        band.appendChild(el('div', null, 'Docs bundle ' + (m.bundle_commit ? String(m.bundle_commit) : '') +
-          (m.bundled_at ? ' bundled ' + absUTC(m.bundled_at) : '')));
-      }
+      if (m.backup_line) band.appendChild(el('div', null, plainBackup(m.backup_line, m.generated_at)));
       metaFooter.hidden = false;
 
       var obs = document.getElementById('observed-time');
@@ -1194,43 +1262,12 @@
         });
     }
 
-    /* ---- Build sheet tab (lazy): plain preformatted text, no markdown library ---- */
-    function renderBuildsheet(data) {
-      var body = document.getElementById('buildsheet-body');
-      var status = document.getElementById('buildsheet-status');
-      clear(body);
-      status.className = 'panel-status';
-
-      var commit = data.bundle_commit || (data.meta && data.meta.bundle_commit) || '';
-      var bundledAt = data.bundled_at || (data.meta && data.meta.bundled_at) || '';
-      status.textContent = 'BUILD-SHEET.md' + (commit ? ' at commit ' + String(commit) : '') +
-        (bundledAt ? ', bundled ' + absUTC(bundledAt) : '') + '.';
-
-      var content = data.markdown || data.content || data.build_sheet || data.body || '';
-      var pre = el('pre', 'buildsheet', String(content));
-      body.appendChild(pre);
-    }
-    function loadBuildsheet() {
-      if (buildsheetLoaded) return;
-      var status = document.getElementById('buildsheet-status');
-      status.className = 'panel-status';
-      status.textContent = 'Loading the build sheet.';
-      fetchJson('/build-sheet')
-        .then(function (data) { buildsheetLoaded = true; renderBuildsheet(data); })
-        .catch(function (e) {
-          if (e && e.code === 401) { handle401(); return; }
-          status.className = 'panel-status error';
-          status.textContent = 'Could not load the build sheet' + (e && e.code ? ' (HTTP ' + e.code + ')' : '') + '. Try again shortly.';
-        });
-    }
-
     /* ---- Tabs ---- */
     var tabs = [
       { btn: document.getElementById('tab-front'), panel: document.getElementById('panel-front'), on: null },
       { btn: document.getElementById('tab-tasks'), panel: document.getElementById('panel-tasks'), on: null },
       { btn: document.getElementById('tab-health'), panel: document.getElementById('panel-health'), on: null },
-      { btn: document.getElementById('tab-brief'), panel: document.getElementById('panel-brief'), on: loadBrief },
-      { btn: document.getElementById('tab-buildsheet'), panel: document.getElementById('panel-buildsheet'), on: loadBuildsheet }
+      { btn: document.getElementById('tab-brief'), panel: document.getElementById('panel-brief'), on: loadBrief }
     ];
     function selectTab(idx) {
       tabs.forEach(function (t, i) {
