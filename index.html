@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src https://tafurkiqwdbpyhglxprs.supabase.co; style-src 'sha256-FiB4sUk9FgEfAbRyn1PtzJ+WmtzggoDHV2KwIM3g5pY='; script-src 'sha256-hQ7/TFlL0PCP2w7fLe752x3wbLEL4+f9Y8Lpiyd3E08='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src https://tafurkiqwdbpyhglxprs.supabase.co; style-src 'sha256-FiB4sUk9FgEfAbRyn1PtzJ+WmtzggoDHV2KwIM3g5pY='; script-src 'sha256-z5SMuPnfKzacGsPzH+lvW/a+sJzOhAWDeCcQt7vFwFs='">
 <meta name="referrer" content="no-referrer">
 <title>SparrowBrain Bridge</title>
 <style>
@@ -1061,7 +1061,7 @@
       // VV-BRIDGE step (6): the dated risk-register line. Static and unconditional by design,
       // so the surface always states its own accepted weakness where the operator will see it.
       band.appendChild(el('div', null,
-        'Risk register: single shared key, no rate limiting. A leaked key can read everything here, never write. Accepted 2026-06-26 (NFR-SEC-04).'));
+        'Risk register: single shared key, no rate limiting, not rotated. A leaked key can read record content AND trigger the bounded write actions on this page (promote or reject an inbox item, change a task state). Those writes are limited to a closed action list, take identifiers only, are attributed server-side, and are all audited. Corrected 2026-07-30: an earlier version of this line said the key could never write, which was wrong. Accepted 2026-06-26 (NFR-SEC-04); the write path was added at R2.'));
       metaFooter.hidden = false;
 
       var obs = document.getElementById('observed-time');
